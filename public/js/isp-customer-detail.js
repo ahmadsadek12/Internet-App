@@ -115,7 +115,7 @@ function displayAllSubscriptions(subscriptions) {
     const tbody = document.getElementById('subscriptions-tbody');
 
     if (!subscriptions || subscriptions.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="7" style="text-align: center; color: #64748b;">No subscriptions found</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="8" style="text-align: center; color: #64748b;">No subscriptions found</td></tr>';
         return;
     }
 
@@ -125,8 +125,9 @@ function displayAllSubscriptions(subscriptions) {
         const startDate = new Date(sub.start_date);
         const endDate = new Date(sub.end_date);
         const isCurrent = today >= startDate && today <= endDate;
-        const period = isCurrent ? 'Current' : startDate > today ? 'Future' : 'Past';
-        const periodClass = isCurrent ? 'success' : startDate > today ? 'info' : 'secondary';
+        const isFuture = startDate > today;
+        const period = isCurrent ? 'Current' : isFuture ? 'Future' : 'Past';
+        const periodClass = isCurrent ? 'success' : isFuture ? 'info' : 'secondary';
 
         return `
             <tr>
@@ -137,6 +138,17 @@ function displayAllSubscriptions(subscriptions) {
                 <td>${endDate.toLocaleDateString()}</td>
                 <td><span class="badge badge-${periodClass}">${period}</span></td>
                 <td>$${parseFloat(sub.monthly_price || 0).toFixed(2)}</td>
+                <td>
+                    ${isFuture ? `
+                        <button class="btn btn-danger btn-sm" onclick="endSubscription(${sub.id})" title="End Subscription">Stop/End</button>
+                    ` : ''}
+                    ${isCurrent || isFuture ? `
+                        <button class="btn btn-warning btn-sm" onclick="openAddDaysModal(${sub.id})" title="Add Days">Add Days</button>
+                    ` : ''}
+                    ${period === 'Past' || isCurrent ? `
+                        <button class="btn btn-primary btn-sm" onclick="renewSubscription(${sub.id})" title="Renew Subscription">Renew</button>
+                    ` : ''}
+                </td>
             </tr>
         `;
     }).join('');
@@ -147,7 +159,7 @@ function displayInvoices(invoices) {
     const tbody = document.getElementById('invoices-tbody');
 
     if (!invoices || invoices.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="8" style="text-align: center; color: #64748b;">No invoices found</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="9" style="text-align: center; color: #64748b;">No invoices found</td></tr>';
         return;
     }
 
@@ -155,6 +167,13 @@ function displayInvoices(invoices) {
         const issueDate = new Date(inv.issue_date);
         const dueDate = new Date(inv.due_date);
         const paidDate = inv.paid_date ? new Date(inv.paid_date) : null;
+        const statusBadge = inv.status === 'paid' ? 
+            '<span class="badge badge-success">Paid</span>' : 
+            '<span class="badge badge-warning">Due</span>';
+        
+        const actionButton = inv.status === 'due' ?
+            `<button class="btn btn-sm btn-success" onclick="updateInvoiceStatus(${inv.id}, 'paid')">Mark as Paid</button>` :
+            `<button class="btn btn-sm btn-warning" onclick="updateInvoiceStatus(${inv.id}, 'due')">Mark as Due</button>`;
 
         return `
             <tr>
@@ -165,10 +184,28 @@ function displayInvoices(invoices) {
                 <td>${issueDate.toLocaleDateString()}</td>
                 <td>${dueDate.toLocaleDateString()}</td>
                 <td>${paidDate ? paidDate.toLocaleDateString() : 'N/A'}</td>
-                <td><span class="badge badge-${inv.status === 'paid' ? 'success' : 'warning'}">${inv.status}</span></td>
+                <td>${statusBadge}</td>
+                <td>${actionButton}</td>
             </tr>
         `;
     }).join('');
+}
+
+// Update invoice status
+async function updateInvoiceStatus(invoiceId, newStatus) {
+    const confirmMessage = `Mark invoice as ${newStatus}?`;
+    
+    if (!confirm(confirmMessage)) {
+        return;
+    }
+    
+    try {
+        await api.updateInvoiceStatus(invoiceId, newStatus);
+        alert(`Invoice status updated to ${newStatus}`);
+        loadCustomerDetails(); // Reload to show updated status
+    } catch (error) {
+        alert('Error updating invoice status: ' + error.message);
+    }
 }
 
 // Display requests and reports
@@ -341,4 +378,157 @@ document.getElementById('edit-customer-form').addEventListener('submit', async (
 // Go back to dashboard
 function goBack() {
     window.location.href = '/isp.html';
+}
+
+// Subscription Management Functions
+
+let currentSubscriptionIdForAction = null;
+
+// Add Subscription Modal
+async function openAddSubscriptionModal() {
+    const modal = document.getElementById('add-subscription-modal');
+    const bundleSelect = document.getElementById('add-subscription-bundle');
+    
+    try {
+        bundleSelect.innerHTML = '<option value="">Loading bundles...</option>';
+        const bundles = await api.getIspBundles();
+        
+        bundleSelect.innerHTML = '<option value="">Select a bundle</option>';
+        bundles.forEach(bundle => {
+            const option = document.createElement('option');
+            option.value = bundle.id;
+            option.textContent = `${bundle.name} - $${parseFloat(bundle.monthly_price || 0).toFixed(2)}/month`;
+            bundleSelect.appendChild(option);
+        });
+        
+        // Set default dates
+        const today = new Date();
+        const nextMonth = new Date(today);
+        nextMonth.setMonth(nextMonth.getMonth() + 1);
+        // Same day next month
+        nextMonth.setDate(today.getDate());
+        
+        document.getElementById('add-subscription-start-date').value = today.toISOString().split('T')[0];
+        document.getElementById('add-subscription-end-date').value = nextMonth.toISOString().split('T')[0];
+        
+        // Auto-update end date when start date changes
+        document.getElementById('add-subscription-start-date').addEventListener('change', function() {
+            const startDate = new Date(this.value);
+            if (startDate) {
+                const endDate = new Date(startDate);
+                endDate.setMonth(endDate.getMonth() + 1);
+                endDate.setDate(startDate.getDate()); // Same day next month
+                document.getElementById('add-subscription-end-date').value = endDate.toISOString().split('T')[0];
+            }
+        });
+        
+        modal.style.display = 'block';
+    } catch (error) {
+        alert('Error loading bundles: ' + error.message);
+    }
+}
+
+function closeAddSubscriptionModal() {
+    document.getElementById('add-subscription-modal').style.display = 'none';
+    document.getElementById('add-subscription-form').reset();
+}
+
+async function createSubscription(event) {
+    event.preventDefault();
+    
+    const bundleId = document.getElementById('add-subscription-bundle').value;
+    const startDate = document.getElementById('add-subscription-start-date').value;
+    const endDate = document.getElementById('add-subscription-end-date').value;
+    
+    if (!bundleId || !startDate || !endDate) {
+        alert('Please fill in all required fields');
+        return;
+    }
+    
+    if (new Date(endDate) <= new Date(startDate)) {
+        alert('End date must be after start date');
+        return;
+    }
+    
+    try {
+        await api.createSubscription(customerId, {
+            bundleId: parseInt(bundleId),
+            startDate,
+            endDate
+        });
+        
+        alert('Subscription created successfully!');
+        closeAddSubscriptionModal();
+        loadCustomerDetails();
+    } catch (error) {
+        alert('Error creating subscription: ' + error.message);
+    }
+}
+
+// End Subscription
+async function endSubscription(subscriptionId) {
+    if (!confirm('Are you sure you want to end this subscription? This will set the end date to the start date.')) {
+        return;
+    }
+    
+    try {
+        await api.endSubscription(subscriptionId);
+        alert('Subscription ended successfully!');
+        loadCustomerDetails();
+    } catch (error) {
+        alert('Error ending subscription: ' + error.message);
+    }
+}
+
+// Add Days Modal
+function openAddDaysModal(subscriptionId) {
+    currentSubscriptionIdForAction = subscriptionId;
+    document.getElementById('add-days-modal').style.display = 'block';
+    document.getElementById('add-days-count').value = '';
+}
+
+function closeAddDaysModal() {
+    document.getElementById('add-days-modal').style.display = 'none';
+    document.getElementById('add-days-form').reset();
+    currentSubscriptionIdForAction = null;
+}
+
+async function addDaysToSubscription(event) {
+    event.preventDefault();
+    
+    if (!currentSubscriptionIdForAction) {
+        alert('No subscription selected');
+        return;
+    }
+    
+    const days = parseInt(document.getElementById('add-days-count').value);
+    
+    if (!days || days < 1) {
+        alert('Please enter a valid number of days (at least 1)');
+        return;
+    }
+    
+    try {
+        await api.addDaysToSubscription(currentSubscriptionIdForAction, days);
+        alert('Days added successfully!');
+        closeAddDaysModal();
+        loadCustomerDetails();
+    } catch (error) {
+        alert('Error adding days: ' + error.message);
+    }
+}
+
+// Renew Subscription (works like bulk renew - no modal needed)
+async function renewSubscription(subscriptionId) {
+    if (!confirm('Renew this subscription? A new subscription will be created starting the day after the current active subscription ends.')) {
+        return;
+    }
+    
+    try {
+        await api.renewSubscription(subscriptionId);
+        alert('Subscription renewed successfully!');
+        loadCustomerDetails();
+    } catch (error) {
+        alert('Error renewing subscription: ' + error.message);
+    }
 }

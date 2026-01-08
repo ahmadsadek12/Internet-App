@@ -19,11 +19,10 @@ async function auth(req, res, next) {
     // Verify token
     const decoded = jwt.verify(token, process.env.JWT_SECRET || 'your-secret-key-change-in-production');
 
-    // Get user from database to ensure they still exist and get latest role/ispId
+    // Get user from database to ensure they still exist and get latest role
     const [users] = await pool.query(
-      `SELECT u.id, u.email, u.role, u.first_name, u.last_name, cp.isp_id
+      `SELECT u.id, u.email, u.role, u.first_name, u.last_name
        FROM users u
-       LEFT JOIN customer_profiles cp ON cp.user_id = u.id
        WHERE u.id = ?`,
       [decoded.userId]
     );
@@ -34,11 +33,11 @@ async function auth(req, res, next) {
 
     const user = users[0];
     
-    let ispId = user.isp_id;
+    let ispId = null;
 
-    // If user is ISP_OWNER or ISP_STAFF and doesn't have isp_id from customer_profiles,
-    // find ISP by matching email domain
-    if ((user.role === 'ISP_OWNER' || user.role === 'ISP_STAFF') && !ispId) {
+    // For ISP_OWNER or ISP_STAFF, find ISP by matching email domain
+    // For CUSTOMER users, ISP is determined through subscriptions -> bundles -> isps
+    if (user.role === 'ISP_OWNER' || user.role === 'ISP_STAFF') {
       const emailDomain = user.email.split('@')[1];
       const [isps] = await pool.query(
         `SELECT id FROM isps 

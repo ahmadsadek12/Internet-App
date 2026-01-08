@@ -23,14 +23,14 @@ async function listIsps(req, res) {
     for (let i = 0; i < isps.length; i++) {
       const isp = isps[i];
       try {
-      // First try to find owner through customer_profiles
+      // Find owner by email matching (since isp_id was removed from customer_profiles)
+      const domain = isp.contact_email.split('@')[1];
       const [owners] = await pool.query(
-        `SELECT u.id, u.email, u.first_name, u.last_name
-         FROM users u
-         INNER JOIN customer_profiles cp ON cp.user_id = u.id
-         WHERE u.role = 'ISP_OWNER' AND cp.isp_id = ?
+        `SELECT id, email, first_name, last_name 
+         FROM users 
+         WHERE role = 'ISP_OWNER' AND email LIKE ? 
          LIMIT 1`,
-        [isp.id]
+        [`%@${domain}`]
       );
       
       if (owners.length > 0) {
@@ -38,29 +38,15 @@ async function listIsps(req, res) {
         isp.owner_email = owners[0].email;
         isp.owner_first_name = owners[0].first_name;
         isp.owner_last_name = owners[0].last_name;
-      } else {
-        // Fallback: try to match by email domain
-        const domain = isp.contact_email.split('@')[1];
-        const [fallbackOwners] = await pool.query(
-          `SELECT id, email, first_name, last_name 
-           FROM users 
-           WHERE role = 'ISP_OWNER' AND email LIKE ? 
-           LIMIT 1`,
-          [`%@${domain}`]
-        );
-        
-        if (fallbackOwners.length > 0) {
-          isp.owner_id = fallbackOwners[0].id;
-          isp.owner_email = fallbackOwners[0].email;
-          isp.owner_first_name = fallbackOwners[0].first_name;
-          isp.owner_last_name = fallbackOwners[0].last_name;
-        }
       }
 
       // Get metrics for this ISP
-      // Customer count
+      // Customer count (through subscriptions → bundles → isps)
       const [customers] = await pool.query(
-        'SELECT COUNT(*) as count FROM customer_profiles WHERE isp_id = ?',
+        `SELECT COUNT(DISTINCT s.user_id) as count 
+         FROM subscriptions s
+         JOIN bundles b ON b.id = s.bundle_id
+         WHERE b.isp_id = ?`,
         [isp.id]
       );
       isp.customers_count = customers[0].count;
@@ -83,13 +69,16 @@ async function listIsps(req, res) {
       );
       isp.active_subscriptions_count = subscriptions[0].count;
 
-      // Invoice totals for current month
+      // Invoice totals for current month (paid invoices only)
       const [invoices] = await pool.query(
         `SELECT COALESCE(SUM(i.amount_due), 0) as total
          FROM invoices i
          JOIN subscriptions s ON s.id = i.subscription_id
          JOIN bundles b ON b.id = s.bundle_id
-         WHERE b.isp_id = ? AND MONTH(i.issue_date) = MONTH(CURDATE()) AND YEAR(i.issue_date) = YEAR(CURDATE())`,
+         WHERE b.isp_id = ? 
+           AND i.status = 'paid'
+           AND MONTH(i.paid_date) = MONTH(CURDATE()) 
+           AND YEAR(i.paid_date) = YEAR(CURDATE())`,
         [isp.id]
       );
       isp.current_month_invoice_total = parseFloat(invoices[0].total || 0);
@@ -127,14 +116,14 @@ async function getIspDetail(req, res) {
 
     const isp = isps[0];
     
-    // Find owner through customer_profiles or by email matching
+    // Find owner by email matching (since isp_id was removed from customer_profiles)
+    const domain = isp.contact_email.split('@')[1];
     const [owners] = await pool.query(
-      `SELECT u.id, u.email, u.first_name, u.last_name
-       FROM users u
-       INNER JOIN customer_profiles cp ON cp.user_id = u.id
-       WHERE u.role = 'ISP_OWNER' AND cp.isp_id = ?
+      `SELECT id, email, first_name, last_name 
+       FROM users 
+       WHERE role = 'ISP_OWNER' AND email LIKE ? 
        LIMIT 1`,
-      [isp.id]
+      [`%@${domain}`]
     );
     
     if (owners.length > 0) {
@@ -142,28 +131,15 @@ async function getIspDetail(req, res) {
       isp.owner_email = owners[0].email;
       isp.owner_first_name = owners[0].first_name;
       isp.owner_last_name = owners[0].last_name;
-    } else {
-      // Fallback: try to match by email domain
-      const domain = isp.contact_email.split('@')[1];
-      const [fallbackOwners] = await pool.query(
-        `SELECT id, email, first_name, last_name 
-         FROM users 
-         WHERE role = 'ISP_OWNER' AND email LIKE ? 
-         LIMIT 1`,
-        [`%@${domain}`]
-      );
-      
-      if (fallbackOwners.length > 0) {
-        isp.owner_id = fallbackOwners[0].id;
-        isp.owner_email = fallbackOwners[0].email;
-        isp.owner_first_name = fallbackOwners[0].first_name;
-        isp.owner_last_name = fallbackOwners[0].last_name;
-      }
     }
 
     // Summary metrics
+    // Customer count (through subscriptions → bundles → isps)
     const [customers] = await pool.query(
-      'SELECT COUNT(*) as count FROM customer_profiles WHERE isp_id = ?',
+      `SELECT COUNT(DISTINCT s.user_id) as count 
+       FROM subscriptions s
+       JOIN bundles b ON b.id = s.bundle_id
+       WHERE b.isp_id = ?`,
       [ispId]
     );
     isp.customers_count = customers[0].count;
@@ -283,11 +259,13 @@ async function getIspCustomers(req, res) {
     }
 
     const [customers] = await pool.query(
-      `SELECT u.id, u.email, u.first_name, u.last_name, u.phone, u.created_at,
+      `SELECT DISTINCT u.id, u.email, u.first_name, u.last_name, u.phone, u.created_at,
               cp.date_of_birth, cp.preferred_language
        FROM users u
        JOIN customer_profiles cp ON cp.user_id = u.id
-       WHERE cp.isp_id = ?
+       JOIN subscriptions s ON s.user_id = u.id
+       JOIN bundles b ON b.id = s.bundle_id
+       WHERE b.isp_id = ?
        ORDER BY u.created_at DESC`,
       [ispIdNum]
     );
@@ -311,26 +289,14 @@ async function getCustomerDetail(req, res) {
     }
 
     // Get user and profile
-    // Admin can view any customer, so first try with ISP ID, then without if not found
+    // Admin can view any customer
     let [users] = await pool.query(
-      `SELECT u.*, cp.isp_id, cp.date_of_birth, cp.preferred_language, cp.marketing_consent
+      `SELECT u.*, cp.date_of_birth, cp.preferred_language, cp.marketing_consent
        FROM users u
-       JOIN customer_profiles cp ON cp.user_id = u.id
-       WHERE u.id = ? AND cp.isp_id = ?`,
-      [customerIdNum, ispIdNum]
+       LEFT JOIN customer_profiles cp ON cp.user_id = u.id
+       WHERE u.id = ?`,
+      [customerIdNum]
     );
-
-    // If not found with the ISP ID, try finding the customer without ISP ID constraint
-    // (admin should be able to view any customer)
-    if (users.length === 0) {
-      [users] = await pool.query(
-        `SELECT u.*, cp.isp_id, cp.date_of_birth, cp.preferred_language, cp.marketing_consent
-         FROM users u
-         JOIN customer_profiles cp ON cp.user_id = u.id
-         WHERE u.id = ?`,
-        [customerIdNum]
-      );
-    }
 
     if (users.length === 0) {
       return res.status(404).json({ error: 'Customer not found' });
@@ -399,12 +365,121 @@ async function getCustomerDetail(req, res) {
   }
 }
 
+// Create ISP with owner account
+async function createIsp(req, res) {
+  const connection = await pool.getConnection();
+  
+  try {
+    await connection.beginTransaction();
+    
+    const {
+      // ISP data
+      name,
+      registrationNumber,
+      contactEmail,
+      contactPhone,
+      address,
+      isActive = true,
+      // Owner account data
+      ownerEmail,
+      ownerPassword,
+      ownerFirstName,
+      ownerLastName,
+      ownerPhone
+    } = req.body;
+    
+    // Validate required fields
+    if (!name || !contactEmail || !ownerEmail || !ownerPassword || !ownerFirstName || !ownerLastName) {
+      await connection.rollback();
+      return res.status(400).json({ 
+        error: 'name, contactEmail, ownerEmail, ownerPassword, ownerFirstName, and ownerLastName are required' 
+      });
+    }
+    
+    // Check if ISP name already exists
+    const [existingIsp] = await connection.query(
+      'SELECT id FROM isps WHERE name = ?',
+      [name]
+    );
+    
+    if (existingIsp.length > 0) {
+      await connection.rollback();
+      return res.status(400).json({ error: 'ISP with this name already exists' });
+    }
+    
+    // Check if owner email already exists
+    const [existingUser] = await connection.query(
+      'SELECT id FROM users WHERE email = ?',
+      [ownerEmail]
+    );
+    
+    if (existingUser.length > 0) {
+      await connection.rollback();
+      return res.status(400).json({ error: 'User with this email already exists' });
+    }
+    
+    // Check if contact email already exists as a user (optional validation)
+    const [existingContactEmail] = await connection.query(
+      'SELECT id FROM users WHERE email = ?',
+      [contactEmail]
+    );
+    
+    if (existingContactEmail.length > 0) {
+      await connection.rollback();
+      return res.status(400).json({ error: 'Contact email is already registered as a user' });
+    }
+    
+    // Create ISP
+    const [ispResult] = await connection.query(
+      `INSERT INTO isps (name, registration_number, contact_email, contact_phone, address, is_active)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [
+        name,
+        registrationNumber || null,
+        contactEmail,
+        contactPhone || null,
+        address || null,
+        isActive ? 1 : 0
+      ]
+    );
+    
+    const ispId = ispResult.insertId;
+    
+    // Hash owner password
+    const bcrypt = require('bcrypt');
+    const passwordHash = await bcrypt.hash(ownerPassword, 10);
+    
+    // Create ISP owner account
+    const [ownerResult] = await connection.query(
+      `INSERT INTO users (email, password_hash, role, first_name, last_name, phone)
+       VALUES (?, ?, 'ISP_OWNER', ?, ?, ?)`,
+      [ownerEmail, passwordHash, ownerFirstName, ownerLastName, ownerPhone || null]
+    );
+    
+    const ownerId = ownerResult.insertId;
+    
+    await connection.commit();
+    
+    res.status(201).json({
+      ispId,
+      ownerId,
+      message: 'ISP and owner account created successfully'
+    });
+  } catch (error) {
+    await connection.rollback();
+    res.status(500).json({ error: error.message });
+  } finally {
+    connection.release();
+  }
+}
+
 module.exports = {
   listIsps,
   getIspDetail,
   getIspCustomers,
   getCustomerDetail,
   sendNotification,
-  replyToRequest
+  replyToRequest,
+  createIsp
 };
 

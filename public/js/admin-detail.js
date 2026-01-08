@@ -44,17 +44,6 @@ async function loadISPDetails() {
         document.getElementById('bundles-count').textContent = isp.bundles_count || 0;
         document.getElementById('subscriptions-count').textContent = isp.active_subscriptions_count || 0;
         
-        // Billing info
-        if (isp.billing) {
-            document.getElementById('billing-info').innerHTML = `
-                <p><strong>Total Due:</strong> $${parseFloat(isp.billing.total_due || 0).toFixed(2)}</p>
-                <p><strong>Total Overdue:</strong> $${parseFloat(isp.billing.total_overdue || 0).toFixed(2)}</p>
-                <p><strong>Total Paid:</strong> $${parseFloat(isp.billing.total_paid || 0).toFixed(2)}</p>
-            `;
-        } else {
-            document.getElementById('billing-info').innerHTML = '<p>No billing data available</p>';
-        }
-        
         // Requests info
         if (isp.requests) {
             document.getElementById('requests-info').innerHTML = `

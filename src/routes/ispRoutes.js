@@ -22,11 +22,13 @@ router.get('/bundles', ispController.getBundles);
 // Customer management endpoints
 router.get('/customers', ispController.listCustomers);
 router.post('/customers', ispController.createCustomer);
+router.post('/customers/bulk-renew', ispController.bulkRenewCustomers);
+router.post('/customers/bulk-delete', ispController.bulkDeleteCustomers);
+// Subscription management (must be before /customers/:customerId to avoid route conflicts)
+router.post('/customers/:customerId/subscriptions', ispController.createSubscription);
 router.get('/customers/:customerId', requireIspScope, ispController.getCustomerDetail);
 router.patch('/customers/:customerId', requireIspScope, ispController.updateCustomer);
 router.delete('/customers/:customerId', requireIspScope, ispController.deleteCustomer);
-router.post('/customers/bulk-renew', ispController.bulkRenewCustomers);
-router.post('/customers/bulk-delete', ispController.bulkDeleteCustomers);
 
 // Dashboard and stats endpoints
 router.get('/dashboard/stats', ispController.getDashboardStats);
@@ -43,6 +45,11 @@ router.post('/tickets/:ticketId/messages', ispController.addTicketMessage);
 
 // Invoice management
 router.patch('/invoices/:invoiceId/status', ispController.updateInvoiceStatus);
+
+// Subscription management
+router.patch('/subscriptions/:subscriptionId/end', ispController.endSubscription);
+router.patch('/subscriptions/:subscriptionId/add-days', ispController.addDaysToSubscription);
+router.post('/subscriptions/:subscriptionId/renew', ispController.renewSubscription);
 
 module.exports = router;
 

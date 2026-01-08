@@ -41,15 +41,20 @@ async function notifyUser(recipientUserId, type, title, message, payload = null,
  * Notify all ISP users (owners and staff)
  */
 async function notifyIspUsers(ispId, type, title, message, payload = null, options = {}) {
-  // Get all ISP users (owners and staff)
-  const [users] = await pool.query(
-    `SELECT id FROM users 
-     WHERE role IN ('ISP_OWNER', 'ISP_STAFF')
-     AND id IN (
-       SELECT user_id FROM customer_profiles WHERE isp_id = ?
-     )`,
-    [ispId]
-  );
+  // Get all ISP users (owners and staff) for this ISP
+  // Find ISP contact email domain and match user emails
+  const [isp] = await pool.query('SELECT contact_email FROM isps WHERE id = ?', [ispId]);
+  
+  let users = [];
+  if (isp.length > 0) {
+    const emailDomain = isp[0].contact_email.split('@')[1];
+    [users] = await pool.query(
+      `SELECT id FROM users 
+       WHERE role IN ('ISP_OWNER', 'ISP_STAFF')
+       AND email LIKE ?`,
+      [`%@${emailDomain}`]
+    );
+  }
   
   const notificationIds = [];
   

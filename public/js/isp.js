@@ -277,34 +277,27 @@ async function loadCustomers() {
 function renderCustomers(customers) {
     const tbody = document.getElementById('customers-tbody');
     
+    // Debug: Check for duplicates
+    const customerIds = customers.map(c => c.id);
+    const duplicates = customerIds.filter((id, index) => customerIds.indexOf(id) !== index);
+    if (duplicates.length > 0) {
+        console.warn('Duplicate customer IDs in frontend data:', [...new Set(duplicates)]);
+        const user141Count = customerIds.filter(id => id === 141).length;
+        if (user141Count > 1) {
+            console.warn('Customer 141 appears', user141Count, 'times in the data received from backend');
+        }
+    }
+    
     if (customers.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="12" style="text-align: center; color: #64748b;">No customers found</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="7" style="text-align: center; color: #64748b;">No customers found</td></tr>';
     } else {
         tbody.innerHTML = customers.map(cust => {
-            const isActive = cust.is_active === 1 || cust.subscription_status === 'ACTIVE';
-            const statusBadge = isActive ? 
-                '<span class="badge badge-success">Active</span>' : 
-                '<span class="badge badge-danger">Inactive</span>';
-            const bundleInfo = cust.bundle_name ? 
-                `${cust.bundle_name} ($${parseFloat(cust.monthly_price || 0).toFixed(2)}/mo)` : 
-                'No bundle';
-            const renewalDate = cust.subscription_end_date ? 
-                new Date(cust.subscription_end_date).toLocaleDateString() : 
-                'N/A';
-            const amountDue = parseFloat(cust.total_due || 0).toFixed(2);
-            const bundleCost = parseFloat(cust.bundle_cost || 0).toFixed(2);
-            const additionalCosts = parseFloat(cust.additional_costs || 0).toFixed(2);
-            
-            // Payment status buttons (clickable to toggle)
-            let paymentButtons = '';
-            const invoiceId = (cust.latest_invoice_id !== null && cust.latest_invoice_id !== undefined) ? cust.latest_invoice_id : null;
-            
-            if (cust.payment_status === 'PAID' && invoiceId) {
-                paymentButtons = `<button class="btn btn-sm btn-success" onclick="updateInvoiceStatus(${invoiceId}, 'paid')" style="padding: 0.25rem 0.5rem; font-size: 0.875rem; cursor: pointer;">Paid</button>`;
-            } else if (cust.payment_status === 'UNPAID' && invoiceId) {
-                paymentButtons = `<button class="btn btn-sm btn-danger" onclick="updateInvoiceStatus(${invoiceId}, 'due')" style="padding: 0.25rem 0.5rem; font-size: 0.875rem; cursor: pointer;">Unpaid</button>`;
+            // Payment status badge
+            let paymentBadge = '';
+            if (cust.payment_status === 'UNPAID') {
+                paymentBadge = '<span class="badge badge-danger">Unpaid</span>';
             } else {
-                paymentButtons = '<span class="badge badge-secondary">No Invoice</span>';
+                paymentBadge = '<span class="badge badge-success">Paid</span>';
             }
             
             return `
@@ -312,15 +305,10 @@ function renderCustomers(customers) {
                     <td onclick="event.stopPropagation()"><input type="checkbox" class="customer-checkbox" value="${cust.id}" onchange="updateSelectAllState()"></td>
                     <td>${cust.id}</td>
                     <td>${cust.first_name} ${cust.last_name}</td>
+                    <td>${cust.email || 'N/A'}</td>
                     <td>${cust.phone || 'N/A'}</td>
-                    <td>${new Date(cust.created_at).toLocaleDateString()}</td>
-                    <td>${bundleInfo}</td>
-                    <td>${statusBadge}</td>
-                    <td>${renewalDate}</td>
-                    <td>$${amountDue}</td>
-                    <td>$${bundleCost}</td>
-                    <td>$${additionalCosts}</td>
-                    <td onclick="event.stopPropagation()">${paymentButtons}</td>
+                    <td>${cust.location || 'N/A'}</td>
+                    <td>${paymentBadge}</td>
                 </tr>
             `;
         }).join('');

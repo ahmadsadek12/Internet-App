@@ -10,6 +10,7 @@ router.use(requireRole(['ADMIN']));
 
 // ISP endpoints
 router.get('/isps', adminController.listIsps);
+router.post('/isps', adminController.createIsp);
 router.get('/isps/:ispId', adminController.getIspDetail);
 router.get('/isps/:ispId/customers', adminController.getIspCustomers);
 router.get('/isps/:ispId/customers/:customerId', adminController.getCustomerDetail);

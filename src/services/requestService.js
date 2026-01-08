@@ -15,17 +15,21 @@ const pool = require('../config/sql');
  * Create renewal request
  */
 async function createRenewalRequest(customerId, bundleId, startDate, endDate) {
-  // Get customer's ISP
-  const [customer] = await pool.query(
-    'SELECT isp_id FROM customer_profiles WHERE user_id = ?',
+  // Get customer's ISP through subscriptions → bundles → isps
+  const [ispRows] = await pool.query(
+    `SELECT DISTINCT b.isp_id
+     FROM subscriptions s
+     JOIN bundles b ON b.id = s.bundle_id
+     WHERE s.user_id = ?
+     LIMIT 1`,
     [customerId]
   );
   
-  if (customer.length === 0) {
-    throw new Error('Customer not found');
+  if (ispRows.length === 0) {
+    throw new Error('Customer not found or has no subscriptions');
   }
   
-  const ispId = customer[0].isp_id;
+  const ispId = ispRows[0].isp_id;
   
   // Get bundle
   const bundle = await bundleRepo.getBundleForIsp(bundleId, ispId);
@@ -101,13 +105,21 @@ async function createAddDaysRequest(customerId, days) {
   // Calculate quote
   const quote = pricingService.calculateAddDaysQuote(days, bundle);
   
-  // Get customer's ISP
-  const [customer] = await pool.query(
-    'SELECT isp_id FROM customer_profiles WHERE user_id = ?',
+  // Get customer's ISP through subscriptions → bundles → isps
+  const [ispRows] = await pool.query(
+    `SELECT DISTINCT b.isp_id
+     FROM subscriptions s
+     JOIN bundles b ON b.id = s.bundle_id
+     WHERE s.user_id = ?
+     LIMIT 1`,
     [customerId]
   );
   
-  const ispId = customer[0].isp_id;
+  if (ispRows.length === 0) {
+    throw new Error('Customer not found or has no subscriptions');
+  }
+  
+  const ispId = ispRows[0].isp_id;
   
   // Create request
   const requestId = await requestRepo.createRequest({
@@ -145,16 +157,21 @@ async function createAddDaysRequest(customerId, days) {
  * Create stop subscription request
  */
 async function createStopRequest(customerId, message = null) {
-  const [customer] = await pool.query(
-    'SELECT isp_id FROM customer_profiles WHERE user_id = ?',
+  // Get customer's ISP through subscriptions → bundles → isps
+  const [ispRows] = await pool.query(
+    `SELECT DISTINCT b.isp_id
+     FROM subscriptions s
+     JOIN bundles b ON b.id = s.bundle_id
+     WHERE s.user_id = ?
+     LIMIT 1`,
     [customerId]
   );
   
-  if (customer.length === 0) {
-    throw new Error('Customer not found');
+  if (ispRows.length === 0) {
+    throw new Error('Customer not found or has no subscriptions');
   }
   
-  const ispId = customer[0].isp_id;
+  const ispId = ispRows[0].isp_id;
   
   const requestId = await requestRepo.createRequest({
     requestType: 'STOP_SUBSCRIPTION',
@@ -186,13 +203,21 @@ async function createChangeBundleRequest(customerId, newBundleId) {
     throw new Error('No active subscription found');
   }
   
-  // Get customer's ISP
-  const [customer] = await pool.query(
-    'SELECT isp_id FROM customer_profiles WHERE user_id = ?',
+  // Get customer's ISP through subscriptions → bundles → isps
+  const [ispRows] = await pool.query(
+    `SELECT DISTINCT b.isp_id
+     FROM subscriptions s
+     JOIN bundles b ON b.id = s.bundle_id
+     WHERE s.user_id = ?
+     LIMIT 1`,
     [customerId]
   );
   
-  const ispId = customer[0].isp_id;
+  if (ispRows.length === 0) {
+    throw new Error('Customer not found or has no subscriptions');
+  }
+  
+  const ispId = ispRows[0].isp_id;
   
   // Get current and new bundles
   const currentBundle = await bundleRepo.getBundleById(subscription.bundle_id);
@@ -238,16 +263,21 @@ async function createChangeBundleRequest(customerId, newBundleId) {
  * Create report/custom request
  */
 async function createReportRequest(customerId, category, message) {
-  const [customer] = await pool.query(
-    'SELECT isp_id FROM customer_profiles WHERE user_id = ?',
+  // Get customer's ISP through subscriptions → bundles → isps
+  const [ispRows] = await pool.query(
+    `SELECT DISTINCT b.isp_id
+     FROM subscriptions s
+     JOIN bundles b ON b.id = s.bundle_id
+     WHERE s.user_id = ?
+     LIMIT 1`,
     [customerId]
   );
   
-  if (customer.length === 0) {
-    throw new Error('Customer not found');
+  if (ispRows.length === 0) {
+    throw new Error('Customer not found or has no subscriptions');
   }
   
-  const ispId = customer[0].isp_id;
+  const ispId = ispRows[0].isp_id;
   const requestType = category === 'REPORT' ? 'REPORT' : 'CUSTOM_REQUEST';
   
   const requestId = await requestRepo.createRequest({

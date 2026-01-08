@@ -14,6 +14,17 @@ async function createCustomer(userData, ispId, addressData = null, subscriptionD
   try {
     await connection.beginTransaction();
 
+    // Check if email already exists
+    const [existingUser] = await connection.query(
+      'SELECT id FROM users WHERE email = ?',
+      [userData.email]
+    );
+    
+    if (existingUser.length > 0) {
+      await connection.rollback();
+      throw new Error('User with this email already exists');
+    }
+
     // Hash password
     const passwordHash = await bcrypt.hash(userData.password, 10);
 
@@ -26,13 +37,12 @@ async function createCustomer(userData, ispId, addressData = null, subscriptionD
 
     const userId = userResult.insertId;
 
-    // Insert customer profile
+    // Insert customer profile (isp_id removed from schema)
     await connection.query(
-      `INSERT INTO customer_profiles (user_id, isp_id, date_of_birth, preferred_language, marketing_consent)
-       VALUES (?, ?, ?, ?, ?)`,
+      `INSERT INTO customer_profiles (user_id, date_of_birth, preferred_language, marketing_consent)
+       VALUES (?, ?, ?, ?)`,
       [
         userId,
-        ispId,
         userData.dateOfBirth || null,
         userData.preferredLanguage || 'en',
         userData.marketingConsent || 0
@@ -196,11 +206,15 @@ async function updateCustomer(userId, updates) {
  */
 async function getCustomerFull(customerId, ispId) {
   // Get user and profile
+  // Verify customer belongs to ISP through subscriptions -> bundles -> isps
   const [users] = await pool.query(
-    `SELECT u.*, cp.isp_id, cp.date_of_birth, cp.preferred_language, cp.marketing_consent
+    `SELECT DISTINCT u.*, cp.date_of_birth, cp.preferred_language, cp.marketing_consent
      FROM users u
      JOIN customer_profiles cp ON cp.user_id = u.id
-     WHERE u.id = ? AND cp.isp_id = ?`,
+     JOIN subscriptions s ON s.user_id = u.id
+     JOIN bundles b ON b.id = s.bundle_id
+     WHERE u.id = ? AND b.isp_id = ?
+     LIMIT 1`,
     [customerId, ispId]
   );
 
@@ -272,11 +286,14 @@ async function getCustomerFull(customerId, ispId) {
  * Get customer by ISP (validate ownership)
  */
 async function getCustomerByIsp(customerId, ispId) {
+  // Verify customer belongs to ISP through subscriptions -> bundles -> isps
   const [rows] = await pool.query(
-    `SELECT u.*, cp.isp_id
+    `SELECT DISTINCT u.*
      FROM users u
-     JOIN customer_profiles cp ON cp.user_id = u.id
-     WHERE u.id = ? AND cp.isp_id = ?`,
+     JOIN subscriptions s ON s.user_id = u.id
+     JOIN bundles b ON b.id = s.bundle_id
+     WHERE u.id = ? AND b.isp_id = ?
+     LIMIT 1`,
     [customerId, ispId]
   );
 
@@ -293,90 +310,56 @@ async function listCustomersForIsp(ispId, filters = {}) {
       u.email, 
       u.first_name, 
       u.last_name, 
-      u.phone, 
-      u.created_at,
-      cp.date_of_birth, 
-      cp.preferred_language,
-      s.id as subscription_id,
-      s.status as subscription_status,
-      s.start_date as subscription_start_date,
-      s.end_date as subscription_end_date,
-      b.id as bundle_id,
-      b.name as bundle_name,
-      b.monthly_price,
-      COALESCE(b.cost, 0) as bundle_cost,
-      CASE
-        WHEN s.id IS NOT NULL THEN 1
-        ELSE 0
-      END as is_active,
-      COALESCE(inv.total_due, 0) as total_due,
-      COALESCE(additional_costs.additional_costs, 0) as additional_costs,
-      CAST(inv.latest_invoice_id AS UNSIGNED) as latest_invoice_id,
+      u.phone,
+      COALESCE(addr.location, 'N/A') as location,
       CASE 
-        WHEN inv.invoice_status_raw IS NULL THEN 'NO_INVOICE'
-        WHEN SUBSTRING_INDEX(inv.invoice_status_raw, '-', -1) = 'paid' THEN 'PAID'
-        WHEN SUBSTRING_INDEX(inv.invoice_status_raw, '-', -1) = 'due' THEN 'UNPAID'
-        ELSE 'UNKNOWN'
+        WHEN unpaid_invoices.has_unpaid = 1 THEN 'UNPAID'
+        ELSE 'PAID'
       END as payment_status
     FROM users u
     JOIN customer_profiles cp ON cp.user_id = u.id
     LEFT JOIN (
-      SELECT s1.*
-      FROM subscriptions s1
-      INNER JOIN (
-        SELECT user_id, MAX(start_date) as max_start_date
-        FROM subscriptions
-        WHERE CURDATE() BETWEEN start_date AND end_date
-        GROUP BY user_id
-      ) latest ON latest.user_id = s1.user_id 
-        AND latest.max_start_date = s1.start_date
-        AND CURDATE() BETWEEN s1.start_date AND s1.end_date
-    ) s ON s.user_id = u.id
-    LEFT JOIN bundles b ON b.id = s.bundle_id
-      LEFT JOIN (
-        SELECT
-          s_current.user_id,
-          COALESCE(SUM(CASE WHEN i.reason_for_invoice = 'renewal' THEN i.amount_due ELSE 0 END), 0) as total_due,
-          MAX(CASE
-            WHEN i.reason_for_invoice = 'renewal'
-            THEN CONCAT(LPAD(TO_DAYS(i.issue_date), 10, '0'), '-', LPAD(i.id, 10, '0'), '-', i.status)
-            ELSE NULL
-          END) as invoice_status_raw,
-          SUBSTRING_INDEX(SUBSTRING_INDEX(MAX(CASE
-            WHEN i.reason_for_invoice = 'renewal'
-            THEN CONCAT(LPAD(TO_DAYS(i.issue_date), 10, '0'), '-', LPAD(i.id, 10, '0'), '-', i.status)
-            ELSE NULL
-          END), '-', 2), '-', -1) as latest_invoice_id
-        FROM (
-          SELECT s1.*
-          FROM subscriptions s1
-          INNER JOIN (
-            SELECT user_id, MAX(start_date) as max_start_date
-            FROM subscriptions
-            WHERE CURDATE() BETWEEN start_date AND end_date
-            GROUP BY user_id
-          ) latest ON latest.user_id = s1.user_id 
-            AND latest.max_start_date = s1.start_date
-            AND CURDATE() BETWEEN s1.start_date AND s1.end_date
-        ) s_current
-        LEFT JOIN invoices i ON i.subscription_id = s_current.id AND i.reason_for_invoice = 'renewal'
-        GROUP BY s_current.user_id, s_current.id
-      ) inv ON inv.user_id = u.id
+      SELECT 
+        a.user_id,
+        CONCAT(
+          COALESCE(MAX(a.street_address), ''), 
+          CASE WHEN MAX(a.street_address) IS NOT NULL AND MAX(a.city) IS NOT NULL THEN ', ' ELSE '' END,
+          COALESCE(MAX(a.city), ''),
+          CASE WHEN MAX(a.city) IS NOT NULL AND MAX(a.state_province) IS NOT NULL THEN ', ' ELSE '' END,
+          COALESCE(MAX(a.state_province), ''),
+          CASE WHEN (MAX(a.city) IS NOT NULL OR MAX(a.state_province) IS NOT NULL) AND MAX(a.postal_code) IS NOT NULL THEN ' ' ELSE '' END,
+          COALESCE(MAX(a.postal_code), '')
+        ) as location
+      FROM addresses a
+      WHERE a.is_primary = 1
+      AND a.user_id IN (
+        SELECT DISTINCT s_check.user_id
+        FROM subscriptions s_check
+        JOIN bundles b_check ON b_check.id = s_check.bundle_id
+        WHERE b_check.isp_id = ?
+      )
+      GROUP BY a.user_id
+    ) addr ON addr.user_id = u.id
     LEFT JOIN (
       SELECT
-        s3.user_id,
-        COALESCE(SUM(i.amount_due), 0) as additional_costs
-      FROM subscriptions s3
-      JOIN invoices i ON i.subscription_id = s3.id
-      WHERE i.reason_for_invoice IN ('daily_additions', 'FUP_refill')
-      AND MONTH(i.issue_date) = MONTH(CURDATE())
-      AND YEAR(i.issue_date) = YEAR(CURDATE())
-      GROUP BY s3.user_id
-    ) additional_costs ON additional_costs.user_id = u.id
-    WHERE cp.isp_id = ?
+        s_all.user_id,
+        CASE WHEN COUNT(CASE WHEN i.status = 'due' THEN 1 END) > 0 THEN 1 ELSE 0 END as has_unpaid
+      FROM subscriptions s_all
+      JOIN bundles b_all ON b_all.id = s_all.bundle_id AND b_all.isp_id = ?
+      JOIN invoices i ON i.subscription_id = s_all.id
+      WHERE i.status = 'due'
+      GROUP BY s_all.user_id
+    ) unpaid_invoices ON unpaid_invoices.user_id = u.id
+    WHERE EXISTS (
+      SELECT 1 
+      FROM subscriptions s_check
+      JOIN bundles b_check ON b_check.id = s_check.bundle_id
+      WHERE s_check.user_id = u.id AND b_check.isp_id = ?
+    )
+    GROUP BY u.id
   `;
   
-  const params = [ispId];
+  const params = [ispId, ispId, ispId];  // First for address subquery, second for unpaid_invoices, third for WHERE EXISTS
 
   if (filters.search) {
     query += ' AND (u.email LIKE ? OR u.first_name LIKE ? OR u.last_name LIKE ? OR u.phone LIKE ?)';
@@ -384,7 +367,7 @@ async function listCustomersForIsp(ispId, filters = {}) {
     params.push(searchTerm, searchTerm, searchTerm, searchTerm);
   }
 
-  query += ' ORDER BY u.created_at DESC';
+  query += ' ORDER BY u.id DESC';
 
   if (filters.limit) {
     query += ' LIMIT ?';

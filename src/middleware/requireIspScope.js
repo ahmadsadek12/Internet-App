@@ -49,11 +49,16 @@ async function requireIspScope(req, res, next) {
 
 /**
  * Helper function to get customer's ISP ID
+ * Customers are linked to ISPs through subscriptions -> bundles -> isps
  */
 async function getCustomerIspId(customerId) {
   try {
     const [rows] = await pool.query(
-      'SELECT isp_id FROM customer_profiles WHERE user_id = ?',
+      `SELECT DISTINCT b.isp_id
+       FROM subscriptions s
+       JOIN bundles b ON b.id = s.bundle_id
+       WHERE s.user_id = ?
+       LIMIT 1`,
       [customerId]
     );
     return rows.length > 0 ? rows[0].isp_id : null;

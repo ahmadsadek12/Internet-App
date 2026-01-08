@@ -133,12 +133,68 @@ async function getSubscriptionById(subscriptionId) {
   return rows.length > 0 ? rows[0] : null;
 }
 
+/**
+ * Create a new subscription
+ */
+async function createSubscription(userId, bundleId, startDate, endDate, connection = null) {
+  const conn = connection || pool;
+  
+  const [result] = await conn.query(
+    `INSERT INTO subscriptions (user_id, bundle_id, status, start_date, end_date)
+     VALUES (?, ?, 'ACTIVE', ?, ?)`,
+    [userId, bundleId, startDate, endDate]
+  );
+  
+  return result.insertId;
+}
+
+/**
+ * End/stop a subscription by setting end_date
+ * Ensures end_date >= start_date to satisfy check constraint
+ * For future subscriptions, sets end_date = start_date
+ */
+async function endSubscription(subscriptionId, endDate, connection = null) {
+  const conn = connection || pool;
+  
+  // Set end_date = start_date directly in SQL using DATE() to ensure proper date handling
+  // This ensures end_date >= start_date (they will be equal)
+  // The constraint is: end_date IS NULL OR end_date >= start_date
+  const [result] = await conn.query(
+    `UPDATE subscriptions 
+     SET end_date = DATE(start_date), updated_at = NOW()
+     WHERE id = ?
+       AND DATE(start_date) > CURDATE()`,
+    [subscriptionId]
+  );
+  
+  return result.affectedRows > 0;
+}
+
+/**
+ * Get all subscriptions for a customer
+ */
+async function getSubscriptionsByCustomer(customerId) {
+  const [rows] = await pool.query(
+    `SELECT s.*, b.name as bundle_name, b.monthly_price
+     FROM subscriptions s
+     JOIN bundles b ON b.id = s.bundle_id
+     WHERE s.user_id = ?
+     ORDER BY s.start_date DESC`,
+    [customerId]
+  );
+  
+  return rows;
+}
+
 module.exports = {
   getActiveSubscription,
   createSubscriptionFromRequest,
   extendSubscriptionEndDate,
   updateActiveSubscriptionBundle,
   getSubscriptionHistory,
-  getSubscriptionById
+  getSubscriptionById,
+  createSubscription,
+  endSubscription,
+  getSubscriptionsByCustomer
 };
 

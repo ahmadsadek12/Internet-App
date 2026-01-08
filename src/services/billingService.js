@@ -55,13 +55,17 @@ async function bulkRenewCustomers(customerIds, ispId) {
     
     for (const customerId of customerIds) {
       try {
-        // Verify ISP ownership first
-        const [customer] = await connection.query(
-          'SELECT isp_id FROM customer_profiles WHERE user_id = ?',
+        // Verify ISP ownership through subscriptions → bundles → isps
+        const [customerCheck] = await connection.query(
+          `SELECT DISTINCT b.isp_id
+           FROM subscriptions s
+           JOIN bundles b ON b.id = s.bundle_id
+           WHERE s.user_id = ?
+           LIMIT 1`,
           [customerId]
         );
         
-        if (customer.length === 0 || customer[0].isp_id !== ispId) {
+        if (customerCheck.length === 0 || customerCheck[0].isp_id !== ispId) {
           results.push({ customerId, success: false, error: 'ISP ownership mismatch' });
           continue;
         }

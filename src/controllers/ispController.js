@@ -122,9 +122,8 @@ async function autoInvoiceCustomers(ispId) {
     const [subscriptionsWithoutInvoices] = await connection.query(
       `SELECT s.id as subscription_id, s.user_id, b.monthly_price
        FROM subscriptions s
-       JOIN customer_profiles cp ON cp.user_id = s.user_id
        JOIN bundles b ON b.id = s.bundle_id
-       WHERE cp.isp_id = ?
+       WHERE b.isp_id = ?
          AND CURDATE() BETWEEN s.start_date AND s.end_date
          AND NOT EXISTS (
            SELECT 1 FROM invoices i 
@@ -176,6 +175,18 @@ async function listCustomers(req, res) {
     await autoInvoiceCustomers(req.user.ispId);
 
     const customers = await userRepo.listCustomersForIsp(req.user.ispId, filters);
+    
+    // Debug: Check for duplicates before sending
+    const customerIds = customers.map(c => c.id);
+    const duplicates = customerIds.filter((id, index) => customerIds.indexOf(id) !== index);
+    if (duplicates.length > 0) {
+      console.error('[listCustomers] Duplicate customer IDs found:', [...new Set(duplicates)]);
+      const user141Count = customerIds.filter(id => id === 141).length;
+      if (user141Count > 1) {
+        console.error('[listCustomers] Customer 141 appears', user141Count, 'times in query results');
+      }
+    }
+    
     res.json(customers);
   } catch (error) {
     res.status(500).json({ error: error.message });
@@ -355,8 +366,8 @@ async function updateInvoiceStatus(req, res) {
     const [subscription] = await pool.query(
       `SELECT s.user_id 
        FROM subscriptions s
-       JOIN customer_profiles cp ON cp.user_id = s.user_id
-       WHERE s.id = ? AND cp.isp_id = ?`,
+       JOIN bundles b ON b.id = s.bundle_id
+       WHERE s.id = ? AND b.isp_id = ?`,
       [invoice.subscription_id, req.user.ispId]
     );
 
@@ -416,9 +427,8 @@ async function getDashboardStats(req, res) {
         ), 0) as last_month_costs
        FROM invoices i
        JOIN subscriptions s ON s.id = i.subscription_id
-       JOIN customer_profiles cp ON cp.user_id = s.user_id
        JOIN bundles b ON b.id = s.bundle_id
-       WHERE cp.isp_id = ?
+       WHERE b.isp_id = ?
        AND i.status = 'paid'
        AND (
          (MONTH(i.paid_date) = ? AND YEAR(i.paid_date) = ?) OR
@@ -522,10 +532,9 @@ async function getDashboardStats(req, res) {
         COALESCE(SUM(b.monthly_price), 0) as gross_income,
         COALESCE(SUM(b.cost), 0) as total_costs,
         (COALESCE(SUM(b.monthly_price), 0) - COALESCE(SUM(b.cost), 0)) as expected_profit
-       FROM customer_profiles cp
-       JOIN subscriptions s ON s.user_id = cp.user_id
+       FROM subscriptions s
        JOIN bundles b ON b.id = s.bundle_id
-       WHERE cp.isp_id = ?
+       WHERE b.isp_id = ?
        AND CURDATE() BETWEEN s.start_date AND s.end_date`,
       [ispId]
     );
@@ -562,9 +571,8 @@ async function getDashboardStats(req, res) {
         ), 0)) as total_all_time
        FROM invoices i
        JOIN subscriptions s ON s.id = i.subscription_id
-       JOIN customer_profiles cp ON cp.user_id = s.user_id
        JOIN bundles b ON b.id = s.bundle_id
-       WHERE cp.isp_id = ?
+       WHERE b.isp_id = ?
        AND i.status = 'paid'`,
       [ispId]
     );
@@ -574,9 +582,10 @@ async function getDashboardStats(req, res) {
     // QUERY 5: Number of Customers (all customers for this ISP)
     console.log(`[getDashboardStats] QUERY 5: Number of Customers`);
     const [customerCount] = await pool.query(
-      `SELECT COUNT(DISTINCT cp.user_id) as total_customers
-       FROM customer_profiles cp
-       WHERE cp.isp_id = ?`,
+      `SELECT COUNT(DISTINCT s.user_id) as total_customers
+       FROM subscriptions s
+       JOIN bundles b ON b.id = s.bundle_id
+       WHERE b.isp_id = ?`,
       [ispId]
     );
     console.log(`[getDashboardStats] QUERY 5 Result: total_customers = ${customerCount[0].total_customers}`);
@@ -586,15 +595,15 @@ async function getDashboardStats(req, res) {
     const [activeCustomerCount] = await pool.query(
       `SELECT COUNT(DISTINCT s.user_id) as active_customers
        FROM subscriptions s
-       JOIN customer_profiles cp ON cp.user_id = s.user_id
-       WHERE cp.isp_id = ?
+       JOIN bundles b ON b.id = s.bundle_id
+       WHERE b.isp_id = ?
        AND CURDATE() BETWEEN s.start_date AND s.end_date`,
       [ispId]
     );
     console.log(`[getDashboardStats] QUERY 6 Result: active_customers = ${activeCustomerCount[0].active_customers}`);
     
     // QUERY 7: Current Number of Requests (pending requests)
-    console.log(`[getDashboardStats] QUERY 7: Current Number of Requests (Pending)`);
+    console.log(`[getDashboardStats] QUERY 8: Current Number of Requests (Pending)`);
     const [requestCount] = await pool.query(
       `SELECT COUNT(*) as current_requests
        FROM service_requests
@@ -890,6 +899,323 @@ async function getBundles(req, res) {
   }
 }
 
+// Create subscription for customer
+async function createSubscription(req, res) {
+  try {
+    const { customerId } = req.params;
+    const { bundleId, startDate, endDate } = req.body;
+    
+    if (!bundleId || !startDate || !endDate) {
+      return res.status(400).json({ error: 'bundleId, startDate, and endDate are required' });
+    }
+    
+    const subscriptionRepo = require('../repositories/subscriptionRepo');
+    const bundleRepo = require('../repositories/bundleRepo');
+    const invoiceRepo = require('../repositories/invoiceRepo');
+    
+    const connection = await pool.getConnection();
+    
+    try {
+      await connection.beginTransaction();
+      
+      // Verify bundle belongs to ISP
+      const bundle = await bundleRepo.getBundleForIsp(bundleId, req.user.ispId);
+      if (!bundle) {
+        throw new Error('Bundle not found or does not belong to ISP');
+      }
+      
+      // Verify customer exists and optionally belongs to ISP (through existing subscriptions -> bundles)
+      // If customer has no subscriptions yet, we allow creation if bundle belongs to ISP
+      const [customerCheck] = await connection.query(
+        `SELECT u.id
+         FROM users u
+         LEFT JOIN subscriptions s ON s.user_id = u.id
+         LEFT JOIN bundles b ON b.id = s.bundle_id
+         WHERE u.id = ? AND u.role = 'CUSTOMER'
+           AND (s.id IS NULL OR b.isp_id = ?)
+         LIMIT 1`,
+        [customerId, req.user.ispId]
+      );
+      
+      if (customerCheck.length === 0) {
+        // Check if customer exists at all
+        const [userCheck] = await connection.query(
+          `SELECT id FROM users WHERE id = ? AND role = 'CUSTOMER'`,
+          [customerId]
+        );
+        
+        if (userCheck.length === 0) {
+          throw new Error('Customer not found');
+        }
+        
+        // Customer exists but has subscriptions from different ISP - allow if bundle belongs to ISP
+        // (This allows moving customer to new ISP by creating subscription with their bundle)
+      }
+      
+      // Create subscription
+      const subscriptionId = await subscriptionRepo.createSubscription(
+        parseInt(customerId),
+        parseInt(bundleId),
+        startDate,
+        endDate,
+        connection
+      );
+      
+      // Create renewal invoice
+      const dueDate = new Date(startDate);
+      dueDate.setDate(dueDate.getDate() + 7);
+      
+      await invoiceRepo.createInvoice(
+        subscriptionId,
+        parseFloat(bundle.monthly_price || 0),
+        dueDate.toISOString().split('T')[0],
+        'renewal',
+        connection
+      );
+      
+      await connection.commit();
+      res.json({ message: 'Subscription created successfully', subscriptionId });
+    } catch (error) {
+      await connection.rollback();
+      throw error;
+    } finally {
+      connection.release();
+    }
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+}
+
+// End/stop subscription
+async function endSubscription(req, res) {
+  try {
+    const { subscriptionId } = req.params;
+    
+    const subscriptionRepo = require('../repositories/subscriptionRepo');
+    const bundleRepo = require('../repositories/bundleRepo');
+    
+    const connection = await pool.getConnection();
+    
+    try {
+      await connection.beginTransaction();
+      
+      // Get subscription and verify ISP ownership
+      const [subRows] = await connection.query(
+        `SELECT s.*, b.isp_id
+         FROM subscriptions s
+         JOIN bundles b ON b.id = s.bundle_id
+         WHERE s.id = ?`,
+        [subscriptionId]
+      );
+      
+      if (subRows.length === 0) {
+        throw new Error('Subscription not found');
+      }
+      
+      if (subRows[0].isp_id !== req.user.ispId) {
+        throw new Error('Subscription does not belong to ISP');
+      }
+      
+      const subscription = subRows[0];
+      const today = new Date().toISOString().split('T')[0];
+      
+      // MySQL DATE values come as strings in 'YYYY-MM-DD' format
+      // Use it directly to avoid timezone conversion issues
+      const startDateStr = subscription.start_date instanceof Date 
+        ? subscription.start_date.toISOString().split('T')[0]
+        : String(subscription.start_date).split('T')[0];
+      
+      // Only allow ending subscriptions that haven't started yet (start_date is in the future)
+      if (startDateStr <= today) {
+        throw new Error('Cannot end subscription that has already started. Only future subscriptions can be ended.');
+      }
+      
+      // Set end_date = start_date directly in SQL to satisfy the check constraint
+      // This ensures end_date >= start_date (they will be equal)
+      await subscriptionRepo.endSubscription(subscriptionId, null, connection);
+      
+      await connection.commit();
+      res.json({ message: 'Subscription ended successfully' });
+    } catch (error) {
+      await connection.rollback();
+      throw error;
+    } finally {
+      connection.release();
+    }
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+}
+
+// Add days to subscription
+async function addDaysToSubscription(req, res) {
+  try {
+    const { subscriptionId } = req.params;
+    const { days } = req.body;
+    
+    if (!days || days < 1) {
+      return res.status(400).json({ error: 'days must be a positive number' });
+    }
+    
+    const subscriptionRepo = require('../repositories/subscriptionRepo');
+    const bundleRepo = require('../repositories/bundleRepo');
+    const invoiceRepo = require('../repositories/invoiceRepo');
+    
+    const connection = await pool.getConnection();
+    
+    try {
+      await connection.beginTransaction();
+      
+      // Get subscription and verify ISP ownership
+      const [subRows] = await connection.query(
+        `SELECT s.*, b.isp_id, b.daily_addition_price
+         FROM subscriptions s
+         JOIN bundles b ON b.id = s.bundle_id
+         WHERE s.id = ?`,
+        [subscriptionId]
+      );
+      
+      if (subRows.length === 0) {
+        throw new Error('Subscription not found');
+      }
+      
+      if (subRows[0].isp_id !== req.user.ispId) {
+        throw new Error('Subscription does not belong to ISP');
+      }
+      
+      // Extend subscription
+      await subscriptionRepo.extendSubscriptionEndDate(subscriptionId, days, connection);
+      
+      // Create daily_additions invoice
+      const amountDue = parseFloat(subRows[0].daily_addition_price || 0) * days;
+      if (amountDue > 0) {
+        const dueDate = new Date();
+        dueDate.setDate(dueDate.getDate() + 7);
+        
+        await invoiceRepo.createInvoice(
+          subscriptionId,
+          amountDue,
+          dueDate.toISOString().split('T')[0],
+          'daily_additions',
+          connection
+        );
+      }
+      
+      await connection.commit();
+      res.json({ message: 'Days added successfully' });
+    } catch (error) {
+      await connection.rollback();
+      throw error;
+    } finally {
+      connection.release();
+    }
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+}
+
+// Renew subscription (works like bulk renew - finds active subscription and creates new one)
+async function renewSubscription(req, res) {
+  try {
+    const { subscriptionId } = req.params;
+    
+    const subscriptionRepo = require('../repositories/subscriptionRepo');
+    const bundleRepo = require('../repositories/bundleRepo');
+    const invoiceRepo = require('../repositories/invoiceRepo');
+    const billingService = require('../services/billingService');
+    
+    const connection = await pool.getConnection();
+    
+    try {
+      await connection.beginTransaction();
+      
+      // Get subscription to find customer ID and verify ISP ownership
+      const [subRows] = await connection.query(
+        `SELECT s.*, b.isp_id
+         FROM subscriptions s
+         JOIN bundles b ON b.id = s.bundle_id
+         WHERE s.id = ?`,
+        [subscriptionId]
+      );
+      
+      if (subRows.length === 0) {
+        throw new Error('Subscription not found');
+      }
+      
+      if (subRows[0].isp_id !== req.user.ispId) {
+        throw new Error('Subscription does not belong to ISP');
+      }
+      
+      const customerId = subRows[0].user_id;
+      
+      // Get current active subscription (using date-based logic like bulk renew)
+      const [activeSubRows] = await connection.query(
+        `SELECT s.*, b.name as bundle_name, b.monthly_price, b.daily_addition_price
+         FROM subscriptions s
+         JOIN bundles b ON b.id = s.bundle_id
+         WHERE s.user_id = ? 
+           AND CURDATE() BETWEEN s.start_date AND s.end_date
+         ORDER BY s.start_date DESC
+         LIMIT 1`,
+        [customerId]
+      );
+      
+      if (activeSubRows.length === 0) {
+        throw new Error('No active subscription found');
+      }
+      
+      const currentSubscription = activeSubRows[0];
+      
+      // Calculate new subscription dates (start when current ends)
+      const currentEndDate = new Date(currentSubscription.end_date);
+      const startDate = new Date(currentEndDate);
+      startDate.setDate(startDate.getDate() + 1); // Start 1 day after current ends
+      startDate.setHours(0, 0, 0, 0);
+      
+      const endDate = new Date(startDate);
+      endDate.setMonth(endDate.getMonth() + 1); // 1 month from new start date
+      
+      // Format dates as YYYY-MM-DD for MySQL
+      const startDateStr = startDate.toISOString().split('T')[0];
+      const endDateStr = endDate.toISOString().split('T')[0];
+      
+      // Create new subscription
+      const newSubscriptionId = await subscriptionRepo.createSubscription(
+        customerId,
+        currentSubscription.bundle_id,
+        startDateStr,
+        endDateStr,
+        connection
+      );
+      
+      // Get bundle price
+      const bundlePrice = parseFloat(currentSubscription.monthly_price || 0);
+      const dueDate = new Date();
+      dueDate.setDate(dueDate.getDate() + 7);
+      const dueDateStr = dueDate.toISOString().split('T')[0];
+      
+      // Create new invoice (unpaid)
+      await invoiceRepo.createInvoice(
+        newSubscriptionId,
+        bundlePrice,
+        dueDateStr,
+        'renewal',
+        connection
+      );
+      
+      await connection.commit();
+      res.json({ message: 'Subscription renewed successfully', subscriptionId: newSubscriptionId });
+    } catch (error) {
+      await connection.rollback();
+      throw error;
+    } finally {
+      connection.release();
+    }
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+}
+
 module.exports = {
   listRequests,
   denyRequest,
@@ -913,6 +1239,10 @@ module.exports = {
   updateTicketPriority,
   updateTicketStatus,
   addTicketMessage,
-  getBundles
+  getBundles,
+  createSubscription,
+  endSubscription,
+  addDaysToSubscription,
+  renewSubscription
 };
 

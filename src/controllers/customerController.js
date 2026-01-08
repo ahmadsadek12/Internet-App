@@ -23,17 +23,21 @@ async function getRenewalQuote(req, res) {
       return res.status(400).json({ error: 'startDate and endDate are required' });
     }
 
-    // Get customer's ISP
-    const [customer] = await pool.query(
-      'SELECT isp_id FROM customer_profiles WHERE user_id = ?',
+    // Get customer's ISP through subscriptions → bundles → isps
+    const [ispRows] = await pool.query(
+      `SELECT DISTINCT b.isp_id
+       FROM subscriptions s
+       JOIN bundles b ON b.id = s.bundle_id
+       WHERE s.user_id = ?
+       LIMIT 1`,
       [req.user.userId]
     );
 
-    if (customer.length === 0) {
-      return res.status(404).json({ error: 'Customer profile not found' });
+    if (ispRows.length === 0) {
+      return res.status(404).json({ error: 'Customer has no subscriptions' });
     }
 
-    const ispId = customer[0].isp_id;
+    const ispId = ispRows[0].isp_id;
 
     // Get bundle
     const bundle = await bundleRepo.getBundleForIsp(bundleId, ispId);
@@ -199,7 +203,7 @@ async function submitBundleChangeRequest(req, res) {
 async function getMe(req, res) {
   try {
     const [users] = await pool.query(
-      `SELECT u.*, cp.isp_id, cp.date_of_birth, cp.preferred_language, cp.marketing_consent
+      `SELECT u.*, cp.date_of_birth, cp.preferred_language, cp.marketing_consent
        FROM users u
        LEFT JOIN customer_profiles cp ON cp.user_id = u.id
        WHERE u.id = ?`,
@@ -344,17 +348,21 @@ async function deleteNotification(req, res) {
 // Get available bundles for customer's ISP
 async function getAvailableBundles(req, res) {
   try {
-    // Get customer's ISP
-    const [customer] = await pool.query(
-      'SELECT isp_id FROM customer_profiles WHERE user_id = ?',
+    // Get customer's ISP through subscriptions → bundles → isps
+    const [ispRows] = await pool.query(
+      `SELECT DISTINCT b.isp_id
+       FROM subscriptions s
+       JOIN bundles b ON b.id = s.bundle_id
+       WHERE s.user_id = ?
+       LIMIT 1`,
       [req.user.userId]
     );
 
-    if (customer.length === 0) {
-      return res.status(404).json({ error: 'Customer profile not found' });
+    if (ispRows.length === 0) {
+      return res.status(404).json({ error: 'Customer has no subscriptions' });
     }
 
-    const ispId = customer[0].isp_id;
+    const ispId = ispRows[0].isp_id;
 
     // Get bundles for this ISP
     const bundles = await bundleRepo.listBundlesForIsp(ispId, false);
@@ -374,17 +382,21 @@ async function createTicket(req, res) {
       return res.status(400).json({ error: 'Subject and description are required' });
     }
 
-    // Get customer's ISP
-    const [customer] = await pool.query(
-      'SELECT isp_id FROM customer_profiles WHERE user_id = ?',
+    // Get customer's ISP through subscriptions → bundles → isps
+    const [ispRows] = await pool.query(
+      `SELECT DISTINCT b.isp_id
+       FROM subscriptions s
+       JOIN bundles b ON b.id = s.bundle_id
+       WHERE s.user_id = ?
+       LIMIT 1`,
       [req.user.userId]
     );
 
-    if (customer.length === 0) {
-      return res.status(404).json({ error: 'Customer profile not found' });
+    if (ispRows.length === 0) {
+      return res.status(404).json({ error: 'Customer has no subscriptions' });
     }
 
-    const ispId = customer[0].isp_id;
+    const ispId = ispRows[0].isp_id;
 
     const ticketId = await ticketService.createTicket(
       req.user.userId,

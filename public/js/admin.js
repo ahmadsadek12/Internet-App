@@ -64,6 +64,65 @@ function viewISP(ispId) {
     window.location.href = `/admin-detail.html?id=${ispId}`;
 }
 
+// Add ISP Functions
+function openAddIspModal() {
+    const modal = document.getElementById('add-isp-modal');
+    modal.style.display = 'block';
+    
+    // Clear form
+    document.getElementById('add-isp-form').reset();
+    
+    // Set defaults
+    document.getElementById('add-isp-active').checked = true;
+}
+
+function closeAddIspModal() {
+    document.getElementById('add-isp-modal').style.display = 'none';
+    document.getElementById('add-isp-form').reset();
+}
+
+async function createIsp(event) {
+    event.preventDefault();
+    
+    const form = event.target;
+    const submitBtn = form.querySelector('button[type="submit"]');
+    const originalText = submitBtn.textContent;
+    
+    try {
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'Creating...';
+        
+        // Collect form data
+        const ispData = {
+            name: document.getElementById('add-isp-name').value,
+            registrationNumber: document.getElementById('add-isp-registration-number').value || null,
+            contactEmail: document.getElementById('add-isp-contact-email').value,
+            contactPhone: document.getElementById('add-isp-contact-phone').value || null,
+            address: document.getElementById('add-isp-address').value || null,
+            isActive: document.getElementById('add-isp-active').checked,
+            ownerEmail: document.getElementById('add-owner-email').value,
+            ownerPassword: document.getElementById('add-owner-password').value,
+            ownerFirstName: document.getElementById('add-owner-first-name').value,
+            ownerLastName: document.getElementById('add-owner-last-name').value,
+            ownerPhone: document.getElementById('add-owner-phone').value || null
+        };
+        
+        const result = await api.createIsp(ispData);
+        
+        alert(`ISP created successfully! ISP ID: ${result.ispId}, Owner ID: ${result.ownerId}`);
+        
+        // Close modal and reload ISPs
+        closeAddIspModal();
+        await loadISPs();
+    } catch (error) {
+        console.error('Error creating ISP:', error);
+        alert(`Error creating ISP: ${error.message}`);
+    } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = originalText;
+    }
+}
+
 // Load on page load
 loadISPs();
 

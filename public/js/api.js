@@ -72,6 +72,10 @@ const api = {
     
     // Admin
     getISPs: () => apiRequest('/admin/isps'),
+    createIsp: (data) => apiRequest('/admin/isps', {
+        method: 'POST',
+        body: JSON.stringify(data)
+    }),
     getISPDetail: (ispId) => apiRequest(`/admin/isps/${ispId}`),
     getISPCustomers: (ispId) => apiRequest(`/admin/isps/${ispId}/customers`),
     getAdminCustomerDetail: (ispId, customerId) => apiRequest(`/admin/isps/${ispId}/customers/${customerId}`),
@@ -206,6 +210,20 @@ const api = {
     updateInvoiceStatus: (invoiceId, status) => apiRequest(`/isp/invoices/${invoiceId}/status`, {
         method: 'PATCH',
         body: JSON.stringify({ status })
+    }),
+    createSubscription: (customerId, data) => apiRequest(`/isp/customers/${customerId}/subscriptions`, {
+        method: 'POST',
+        body: JSON.stringify(data)
+    }),
+    endSubscription: (subscriptionId) => apiRequest(`/isp/subscriptions/${subscriptionId}/end`, {
+        method: 'PATCH'
+    }),
+    addDaysToSubscription: (subscriptionId, days) => apiRequest(`/isp/subscriptions/${subscriptionId}/add-days`, {
+        method: 'PATCH',
+        body: JSON.stringify({ days })
+    }),
+    renewSubscription: (subscriptionId) => apiRequest(`/isp/subscriptions/${subscriptionId}/renew`, {
+        method: 'POST'
     })
 };
 

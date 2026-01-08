@@ -103,6 +103,14 @@
                 </div>
             </div>
 
+            <!-- Subscription Management Card -->
+            <div class="card">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+                    <h3 style="margin: 0;">Subscription Management</h3>
+                    <button class="btn btn-primary btn-sm" onclick="openAddSubscriptionModal()">Add Subscription</button>
+                </div>
+            </div>
+
             <!-- All Subscriptions (Past and Future) Card -->
             <div class="card">
                 <h3>All Subscriptions (Past, Current, and Future)</h3>
@@ -117,10 +125,11 @@
                                 <th>End Date</th>
                                 <th>Period</th>
                                 <th>Monthly Price</th>
+                                <th>Actions</th>
                             </tr>
                         </thead>
                         <tbody id="subscriptions-tbody">
-                            <tr><td colspan="7" style="text-align: center;">Loading...</td></tr>
+                            <tr><td colspan="8" style="text-align: center;">Loading...</td></tr>
                         </tbody>
                     </table>
                 </div>
@@ -141,6 +150,7 @@
                                 <th>Due Date</th>
                                 <th>Paid Date</th>
                                 <th>Status</th>
+                                <th>Actions</th>
                             </tr>
                         </thead>
                         <tbody id="invoices-tbody">
@@ -204,6 +214,57 @@
             </div>
         </div>
     </div>
+
+    <!-- Add Subscription Modal -->
+    <div id="add-subscription-modal" class="modal" style="display: none;" onclick="event.target === this && closeAddSubscriptionModal()">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>Add Subscription</h3>
+                <button class="btn-close" onclick="closeAddSubscriptionModal()">&times;</button>
+            </div>
+            <form id="add-subscription-form" onsubmit="createSubscription(event)">
+                <div class="form-group">
+                    <label>Bundle <span style="color: red;">*</span>:</label>
+                    <select id="add-subscription-bundle" required>
+                        <option value="">Loading bundles...</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>Start Date <span style="color: red;">*</span>:</label>
+                    <input type="date" id="add-subscription-start-date" required>
+                </div>
+                <div class="form-group">
+                    <label>End Date <span style="color: red;">*</span>:</label>
+                    <input type="date" id="add-subscription-end-date" required>
+                </div>
+                <div class="form-actions" style="display: flex; gap: 1rem; justify-content: flex-end;">
+                    <button type="button" class="btn btn-secondary" onclick="closeAddSubscriptionModal()">Cancel</button>
+                    <button type="submit" class="btn btn-primary">Create Subscription</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Add Days Modal -->
+    <div id="add-days-modal" class="modal" style="display: none;" onclick="event.target === this && closeAddDaysModal()">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>Add Days to Subscription</h3>
+                <button class="btn-close" onclick="closeAddDaysModal()">&times;</button>
+            </div>
+            <form id="add-days-form" onsubmit="addDaysToSubscription(event)">
+                <div class="form-group">
+                    <label>Number of Days <span style="color: red;">*</span>:</label>
+                    <input type="number" id="add-days-count" min="1" required>
+                </div>
+                <div class="form-actions" style="display: flex; gap: 1rem; justify-content: flex-end;">
+                    <button type="button" class="btn btn-secondary" onclick="closeAddDaysModal()">Cancel</button>
+                    <button type="submit" class="btn btn-primary">Add Days</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
 
     <script src="/js/api.js"></script>
     <script src="/js/auth.js"></script>
