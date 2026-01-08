@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ISP Details - Admin</title>
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <div class="header-content">
+                <h2>ISP Management - Admin Portal</h2>
+                <div class="header-actions">
+                    <span class="user-info" id="user-info"></span>
+                    <button class="btn btn-secondary btn-sm" onclick="window.location.href='/admin.html'">Back</button>
+                    <button class="btn btn-secondary btn-sm" onclick="logout()">Logout</button>
+                </div>
+            </div>
+        </div>
+        
+        <div id="error-message" class="error-message" style="display: none;"></div>
+        
+        <h1 id="isp-name">ISP Details</h1>
+        
+        <div id="loading" class="loading">Loading...</div>
+        
+        <div id="isp-details" style="display: none;">
+            <div class="stats-grid">
+                <div class="stat-card">
+                    <div class="stat-label">Customers</div>
+                    <div class="stat-value" id="customers-count">-</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-label">Bundles</div>
+                    <div class="stat-value" id="bundles-count">-</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-label">Active Subscriptions</div>
+                    <div class="stat-value" id="subscriptions-count">-</div>
+                </div>
+            </div>
+            
+            <div class="card">
+                <h3>Billing Summary</h3>
+                <div id="billing-info"></div>
+            </div>
+            
+            <div class="card">
+                <h3>Requests Summary</h3>
+                <div id="requests-info"></div>
+            </div>
+            
+            <div class="card">
+                <h3>ISP Information</h3>
+                <div id="isp-info"></div>
+            </div>
+            
+            <div class="card">
+                <h3>Customers</h3>
+                <div id="loading-customers" class="loading">Loading...</div>
+                <div id="customers-table" style="display: none;">
+                    <div class="table-container">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>ID</th>
+                                    <th>Name</th>
+                                    <th>Email</th>
+                                    <th>Phone</th>
+                                    <th>Created</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="customers-tbody">
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <script src="/js/api.js"></script>
+    <script src="/js/auth.js"></script>
+    <script src="/js/admin-detail.js"></script>
+</body>
+</html>
+

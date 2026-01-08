@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>My Dashboard - Customer Portal</title>
+    <link rel="stylesheet" href="/css/style.css">
+    <style>
+        .hero-section {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 2rem;
+            border-radius: 12px;
+            margin-bottom: 2rem;
+        }
+        .hero-title {
+            font-size: 2rem;
+            margin: 0 0 0.5rem 0;
+        }
+        .hero-subtitle {
+            font-size: 1.1rem;
+            opacity: 0.9;
+            margin: 0;
+        }
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 1rem;
+            margin-bottom: 2rem;
+        }
+        .stat-card {
+            background: white;
+            padding: 1.5rem;
+            border-radius: 8px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+            border-left: 4px solid #667eea;
+        }
+        .stat-label {
+            font-size: 0.875rem;
+            color: #64748b;
+            margin-bottom: 0.5rem;
+        }
+        .stat-value {
+            font-size: 1.75rem;
+            font-weight: bold;
+            color: #1e293b;
+        }
+        .action-buttons {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+            gap: 1rem;
+            margin-bottom: 2rem;
+        }
+        .action-btn {
+            padding: 1.5rem;
+            border-radius: 8px;
+            border: none;
+            cursor: pointer;
+            font-size: 1rem;
+            font-weight: 600;
+            transition: all 0.3s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.5rem;
+        }
+        .action-btn-primary {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+        .action-btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4);
+        }
+        .action-btn-success {
+            background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+            color: white;
+        }
+        .action-btn-success:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(16, 185, 129, 0.4);
+        }
+        .action-btn-warning {
+            background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+            color: white;
+        }
+        .action-btn-warning:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(245, 158, 11, 0.4);
+        }
+        .action-btn-danger {
+            background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
+            color: white;
+        }
+        .action-btn-danger:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(239, 68, 68, 0.4);
+        }
+        .subscription-card {
+            background: linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%);
+            padding: 2rem;
+            border-radius: 12px;
+            margin-bottom: 2rem;
+        }
+        .subscription-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 1.5rem;
+        }
+        .subscription-title {
+            font-size: 1.5rem;
+            font-weight: bold;
+            color: #0c4a6e;
+        }
+        .subscription-details {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 1.5rem;
+        }
+        .detail-item {
+            display: flex;
+            flex-direction: column;
+        }
+        .detail-label {
+            font-size: 0.875rem;
+            color: #64748b;
+            margin-bottom: 0.25rem;
+        }
+        .detail-value {
+            font-size: 1.125rem;
+            font-weight: 600;
+            color: #0c4a6e;
+        }
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.5);
+            z-index: 1000;
+            overflow-y: auto;
+        }
+        .modal-content {
+            background: white;
+            margin: 2rem auto;
+            padding: 2rem;
+            max-width: 600px;
+            border-radius: 12px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+        }
+        .modal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 1.5rem;
+        }
+        .modal-header h3 {
+            margin: 0;
+            font-size: 1.5rem;
+        }
+        .close-btn {
+            background: none;
+            border: none;
+            font-size: 2rem;
+            cursor: pointer;
+            color: #64748b;
+            padding: 0;
+            width: 32px;
+            height: 32px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .close-btn:hover {
+            color: #1e293b;
+        }
+        .form-group {
+            margin-bottom: 1.5rem;
+        }
+        .form-group label {
+            display: block;
+            margin-bottom: 0.5rem;
+            font-weight: 600;
+            color: #334155;
+        }
+        .form-group input,
+        .form-group textarea,
+        .form-group select {
+            width: 100%;
+            padding: 0.75rem;
+            border: 2px solid #e2e8f0;
+            border-radius: 6px;
+            font-size: 1rem;
+        }
+        .form-group input:focus,
+        .form-group textarea:focus,
+        .form-group select:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+        .timeline {
+            position: relative;
+            padding-left: 2rem;
+        }
+        .timeline-item {
+            position: relative;
+            padding-bottom: 2rem;
+        }
+        .timeline-item:before {
+            content: '';
+            position: absolute;
+            left: -2rem;
+            top: 0;
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            background: #667eea;
+        }
+        .timeline-item:after {
+            content: '';
+            position: absolute;
+            left: -1.69rem;
+            top: 12px;
+            width: 2px;
+            height: calc(100% - 12px);
+            background: #e2e8f0;
+        }
+        .timeline-item:last-child:after {
+            display: none;
+        }
+        .info-badge {
+            display: inline-block;
+            padding: 0.25rem 0.75rem;
+            border-radius: 12px;
+            font-size: 0.875rem;
+            font-weight: 600;
+        }
+        .info-badge-current {
+            background: #dcfce7;
+            color: #166534;
+        }
+        .info-badge-future {
+            background: #dbeafe;
+            color: #1e40af;
+        }
+        .info-badge-past {
+            background: #f1f5f9;
+            color: #475569;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <div class="header-content">
+                <h2>Customer Portal</h2>
+                <div class="header-actions">
+                    <span class="user-info" id="user-info"></span>
+                    <div class="notification-bell" onclick="showNotifications()" style="position: relative; cursor: pointer; margin-right: 10px;">
+                        <span style="font-size: 20px;">🔔</span>
+                        <span id="notification-badge" class="notification-badge" style="display: none;">0</span>
+                    </div>
+                    <button class="btn btn-secondary btn-sm" onclick="logout()">Logout</button>
+                </div>
+            </div>
+        </div>
+
+        <div id="error-message" class="error-message" style="display: none;"></div>
+
+        <!-- Hero Section -->
+        <div class="hero-section">
+            <h1 class="hero-title">Welcome Back, <span id="customer-name"></span>!</h1>
+            <p class="hero-subtitle">Manage your internet service, view invoices, and submit requests</p>
+        </div>
+
+        <!-- Quick Stats -->
+        <div class="stats-grid" id="stats-grid" style="display: none;">
+            <div class="stat-card">
+                <div class="stat-label">Subscription End</div>
+                <div class="stat-value" id="subscription-end">--</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">Total Due</div>
+                <div class="stat-value" id="total-spent">$0.00</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">Unpaid Invoices</div>
+                <div class="stat-value" id="unpaid-count">0</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">Member Since</div>
+                <div class="stat-value" id="member-since">--</div>
+            </div>
+        </div>
+
+        <!-- Current Subscription -->
+        <div class="subscription-card" id="subscription-card" style="display: none;">
+            <div class="subscription-header">
+                <div class="subscription-title">Your Current Plan</div>
+                <span class="badge badge-success" id="subscription-status">ACTIVE</span>
+            </div>
+            <div class="subscription-details" id="subscription-details">
+                <div class="loading">Loading subscription...</div>
+            </div>
+        </div>
+
+        <!-- Quick Actions -->
+        <div class="card">
+            <h3 style="margin-bottom: 1.5rem;">Quick Actions</h3>
+            <div class="action-buttons">
+                <button class="action-btn action-btn-success" onclick="openRenewalModal()">
+                    <span>🔄</span> Renew Subscription
+                </button>
+                <button class="action-btn action-btn-primary" onclick="openAddDaysModal()">
+                    <span>➕</span> Add Extra Days
+                </button>
+                <button class="action-btn action-btn-warning" onclick="openChangeBundleModal()">
+                    <span>📦</span> Change Plan
+                </button>
+                <button class="action-btn action-btn-danger" onclick="openReportModal()">
+                    <span>⚠️</span> Report Issue
+                </button>
+            </div>
+        </div>
+
+        <!-- All Subscriptions -->
+        <div class="card">
+            <h3 style="margin-bottom: 1.5rem;">Your Subscriptions</h3>
+            <div id="subscriptions-timeline">
+                <div class="loading">Loading subscriptions...</div>
+            </div>
+        </div>
+
+        <!-- Invoices -->
+        <div class="card">
+            <h3 style="margin-bottom: 1.5rem;">Billing History</h3>
+            <div class="table-container">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Invoice #</th>
+                            <th>Type</th>
+                            <th>Amount</th>
+                            <th>Issue Date</th>
+                            <th>Due Date</th>
+                            <th>Paid Date</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+                    <tbody id="invoices-tbody">
+                        <tr><td colspan="7" style="text-align: center;">Loading invoices...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- Renewal Modal -->
+    <div id="renewal-modal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>Renew Subscription</h3>
+                <button class="close-btn" onclick="closeModal('renewal-modal')">&times;</button>
+            </div>
+            <form id="renewal-form">
+                <div class="form-group">
+                    <label>Start Date</label>
+                    <input type="date" id="renewal-start-date" required>
+                    <small style="color: #64748b; font-size: 12px;">Subscription will start on this date</small>
+                </div>
+                <div class="form-group">
+                    <label>End Date</label>
+                    <input type="date" id="renewal-end-date" required>
+                    <small style="color: #64748b; font-size: 12px;">Subscription will end on this date</small>
+                </div>
+                <div class="form-group">
+                    <label>Message (optional)</label>
+                    <textarea id="renewal-message" rows="3" placeholder="Any special requests..."></textarea>
+                </div>
+                <div class="form-actions" style="display: flex; gap: 1rem; justify-content: flex-end;">
+                    <button type="button" class="btn btn-secondary" onclick="closeModal('renewal-modal')">Cancel</button>
+                    <button type="submit" class="btn btn-primary">Submit Request</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Add Days Modal -->
+    <div id="add-days-modal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>Add Extra Days</h3>
+                <button class="close-btn" onclick="closeModal('add-days-modal')">&times;</button>
+            </div>
+            <form id="add-days-form">
+                <div class="form-group">
+                    <label>Number of Days</label>
+                    <input type="number" id="add-days-count" min="1" max="60" value="7" required>
+                </div>
+                <div class="form-group">
+                    <label>Message (optional)</label>
+                    <textarea id="add-days-message" rows="3" placeholder="Reason for adding days..."></textarea>
+                </div>
+                <div class="form-actions" style="display: flex; gap: 1rem; justify-content: flex-end;">
+                    <button type="button" class="btn btn-secondary" onclick="closeModal('add-days-modal')">Cancel</button>
+                    <button type="submit" class="btn btn-primary">Submit Request</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Change Bundle Modal -->
+    <div id="change-bundle-modal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>Change Plan</h3>
+                <button class="close-btn" onclick="closeModal('change-bundle-modal')">&times;</button>
+            </div>
+            <form id="change-bundle-form">
+                <div class="form-group">
+                    <label>Select New Plan</label>
+                    <select id="new-bundle-select" required>
+                        <option value="">Loading plans...</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>Message (optional)</label>
+                    <textarea id="change-bundle-message" rows="3" placeholder="Why do you want to change plans..."></textarea>
+                </div>
+                <div class="form-actions" style="display: flex; gap: 1rem; justify-content: flex-end;">
+                    <button type="button" class="btn btn-secondary" onclick="closeModal('change-bundle-modal')">Cancel</button>
+                    <button type="submit" class="btn btn-primary">Submit Request</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Report Issue Modal -->
+    <div id="report-modal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>Report an Issue</h3>
+                <button class="close-btn" onclick="closeModal('report-modal')">&times;</button>
+            </div>
+            <form id="report-form">
+                <div class="form-group">
+                    <label>Issue Type</label>
+                    <select id="report-type" required>
+                        <option value="">Select issue type</option>
+                        <option value="connection">Connection Problem</option>
+                        <option value="speed">Slow Speed</option>
+                        <option value="billing">Billing Issue</option>
+                        <option value="technical">Technical Support</option>
+                        <option value="other">Other</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>Description</label>
+                    <textarea id="report-message" rows="5" placeholder="Please describe the issue in detail..." required></textarea>
+                </div>
+                <div class="form-actions" style="display: flex; gap: 1rem; justify-content: flex-end;">
+                    <button type="button" class="btn btn-secondary" onclick="closeModal('report-modal')">Cancel</button>
+                    <button type="submit" class="btn btn-danger">Submit Report</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Notifications Modal -->
+    <div id="notifications-modal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>Notifications</h3>
+                <button class="close-btn" onclick="closeModal('notifications-modal')">&times;</button>
+            </div>
+            <div id="notifications-list" style="max-height: 400px; overflow-y: auto;">
+                <div class="loading">Loading notifications...</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Tickets Section -->
+    <div class="card">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem;">
+            <h3 style="margin: 0;">Support Tickets</h3>
+            <button class="btn btn-primary" onclick="openTicketModal()">Create Ticket</button>
+        </div>
+        <div id="tickets-container">
+            <div class="loading">Loading tickets...</div>
+        </div>
+    </div>
+
+    <!-- Create Ticket Modal -->
+    <div id="ticket-modal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>Create Support Ticket</h3>
+                <button class="close-btn" onclick="closeModal('ticket-modal')">&times;</button>
+            </div>
+            <form id="ticket-form">
+                <div class="form-group">
+                    <label>Subject</label>
+                    <input type="text" id="ticket-subject" required>
+                </div>
+                <div class="form-group">
+                    <label>Priority</label>
+                    <select id="ticket-priority" required>
+                        <option value="LOW">Low</option>
+                        <option value="MEDIUM" selected>Medium</option>
+                        <option value="HIGH">High</option>
+                        <option value="URGENT">Urgent</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>Description</label>
+                    <textarea id="ticket-description" rows="5" required placeholder="Please describe your issue in detail..."></textarea>
+                </div>
+                <div class="form-actions" style="display: flex; gap: 1rem; justify-content: flex-end;">
+                    <button type="button" class="btn btn-secondary" onclick="closeModal('ticket-modal')">Cancel</button>
+                    <button type="submit" class="btn btn-primary">Submit Ticket</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Ticket Detail Modal -->
+    <div id="ticket-detail-modal" class="modal">
+        <div class="modal-content" style="max-width: 800px;">
+            <div class="modal-header">
+                <h3 id="ticket-detail-subject">Ticket Details</h3>
+                <button class="close-btn" onclick="closeModal('ticket-detail-modal')">&times;</button>
+            </div>
+            <div id="ticket-detail-content" style="max-height: 600px; overflow-y: auto;">
+                <div class="loading">Loading ticket...</div>
+            </div>
+        </div>
+    </div>
+
+    <script src="/js/api.js"></script>
+    <script src="/js/auth.js"></script>
+    <script src="/js/customer.js"></script>
+</body>
+</html>

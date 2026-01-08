@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Customer Details - Admin</title>
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <div class="header-content">
+                <h2>ISP Management - Admin Portal</h2>
+                <div class="header-actions">
+                    <span class="user-info" id="user-info"></span>
+                    <button class="btn btn-secondary btn-sm" onclick="goBack()">Back</button>
+                    <button class="btn btn-secondary btn-sm" onclick="logout()">Logout</button>
+                </div>
+            </div>
+        </div>
+        
+        <div id="error-message" class="error-message" style="display: none;"></div>
+        
+        <h1 id="customer-name">Customer Details</h1>
+        
+        <div id="loading" class="loading">Loading...</div>
+        
+        <div id="customer-details" style="display: none;">
+            <div class="card">
+                <h3>Customer Information</h3>
+                <div id="customer-info"></div>
+            </div>
+            
+            <div class="card">
+                <h3>Current Subscription</h3>
+                <div id="subscription-info"></div>
+            </div>
+            
+            <div class="card">
+                <h3>Invoices</h3>
+                <div id="loading-invoices" class="loading">Loading...</div>
+                <div id="invoices-table" style="display: none;">
+                    <div class="table-container">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Invoice #</th>
+                                    <th>Amount</th>
+                                    <th>Status</th>
+                                    <th>Issue Date</th>
+                                    <th>Due Date</th>
+                                </tr>
+                            </thead>
+                            <tbody id="invoices-tbody">
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="card">
+                <h3>Service Requests</h3>
+                <div id="loading-requests" class="loading">Loading...</div>
+                <div id="requests-table" style="display: none;">
+                    <div class="table-container">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>ID</th>
+                                    <th>Type</th>
+                                    <th>Status</th>
+                                    <th>Created</th>
+                                    <th>Quote Amount</th>
+                                </tr>
+                            </thead>
+                            <tbody id="requests-tbody">
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <script src="/js/api.js"></script>
+    <script src="/js/auth.js"></script>
+    <script src="/js/admin-customer-detail.js"></script>
+</body>
+</html>
+

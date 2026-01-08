@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Customer Details - ISP Portal</title>
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <div class="header-content">
+                <h2>ISP Management - Customer Details</h2>
+                <div class="header-actions">
+                    <span class="user-info" id="user-info"></span>
+                    <button class="btn btn-secondary btn-sm" onclick="goBack()">Back to Dashboard</button>
+                    <button class="btn btn-secondary btn-sm" onclick="logout()">Logout</button>
+                </div>
+            </div>
+        </div>
+
+        <div id="error-message" class="error-message" style="display: none;"></div>
+        <div id="loading" class="loading">Loading customer details...</div>
+
+        <div id="customer-content" style="display: none;">
+            <!-- Customer Information Card -->
+            <div class="card">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+                    <h3 style="margin: 0;">Customer Information</h3>
+                    <button class="btn btn-primary btn-sm" onclick="toggleEditMode()">Edit</button>
+                </div>
+
+                <div id="customer-info-view">
+                    <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 1rem;">
+                        <div>
+                            <strong>Name:</strong> <span id="view-name"></span>
+                        </div>
+                        <div>
+                            <strong>Email:</strong> <span id="view-email"></span>
+                        </div>
+                        <div>
+                            <strong>Phone:</strong> <span id="view-phone"></span>
+                        </div>
+                        <div>
+                            <strong>Customer ID:</strong> <span id="view-id"></span>
+                        </div>
+                        <div>
+                            <strong>Date of Birth:</strong> <span id="view-dob"></span>
+                        </div>
+                        <div>
+                            <strong>Member Since:</strong> <span id="view-created"></span>
+                        </div>
+                        <div>
+                            <strong>Preferred Language:</strong> <span id="view-language"></span>
+                        </div>
+                        <div>
+                            <strong>Marketing Consent:</strong> <span id="view-marketing"></span>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="customer-info-edit" style="display: none;">
+                    <form id="edit-customer-form">
+                        <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 1rem;">
+                            <div class="form-group">
+                                <label>First Name:</label>
+                                <input type="text" id="edit-first-name" required>
+                            </div>
+                            <div class="form-group">
+                                <label>Last Name:</label>
+                                <input type="text" id="edit-last-name" required>
+                            </div>
+                            <div class="form-group">
+                                <label>Email:</label>
+                                <input type="email" id="edit-email" required>
+                            </div>
+                            <div class="form-group">
+                                <label>Phone:</label>
+                                <input type="text" id="edit-phone">
+                            </div>
+                            <div class="form-group">
+                                <label>Date of Birth:</label>
+                                <input type="date" id="edit-dob">
+                            </div>
+                            <div class="form-group">
+                                <label>Preferred Language:</label>
+                                <input type="text" id="edit-language">
+                            </div>
+                        </div>
+                        <div class="form-actions" style="margin-top: 1rem;">
+                            <button type="submit" class="btn btn-primary">Save Changes</button>
+                            <button type="button" class="btn btn-secondary" onclick="cancelEdit()">Cancel</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+
+            <!-- Current Subscription Card -->
+            <div class="card">
+                <h3>Current Subscription</h3>
+                <div id="current-subscription-content">
+                    <div class="loading">Loading...</div>
+                </div>
+            </div>
+
+            <!-- All Subscriptions (Past and Future) Card -->
+            <div class="card">
+                <h3>All Subscriptions (Past, Current, and Future)</h3>
+                <div class="table-container">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>ID</th>
+                                <th>Bundle</th>
+                                <th>Status</th>
+                                <th>Start Date</th>
+                                <th>End Date</th>
+                                <th>Period</th>
+                                <th>Monthly Price</th>
+                            </tr>
+                        </thead>
+                        <tbody id="subscriptions-tbody">
+                            <tr><td colspan="7" style="text-align: center;">Loading...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Invoices Card -->
+            <div class="card">
+                <h3>All Invoices</h3>
+                <div class="table-container">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Invoice #</th>
+                                <th>Subscription ID</th>
+                                <th>Reason</th>
+                                <th>Amount</th>
+                                <th>Issue Date</th>
+                                <th>Due Date</th>
+                                <th>Paid Date</th>
+                                <th>Status</th>
+                            </tr>
+                        </thead>
+                        <tbody id="invoices-tbody">
+                            <tr><td colspan="8" style="text-align: center;">Loading...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Service Requests Card -->
+            <div class="card">
+                <h3>Service Requests</h3>
+                <div class="table-container">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>ID</th>
+                                <th>Type</th>
+                                <th>Status</th>
+                                <th>Bundle Requested</th>
+                                <th>Created At</th>
+                                <th>Updated At</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="requests-tbody">
+                            <tr><td colspan="7" style="text-align: center;">Loading...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Reports Card -->
+            <div class="card">
+                <h3>Reports</h3>
+                <div class="table-container">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>ID</th>
+                                <th>Category</th>
+                                <th>Message</th>
+                                <th>Status</th>
+                                <th>Created At</th>
+                                <th>Updated At</th>
+                            </tr>
+                        </thead>
+                        <tbody id="reports-tbody">
+                            <tr><td colspan="6" style="text-align: center;">Loading...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Addresses Card -->
+            <div class="card">
+                <h3>Addresses</h3>
+                <div id="addresses-content">
+                    <div class="loading">Loading...</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="/js/api.js"></script>
+    <script src="/js/auth.js"></script>
+    <script src="/js/isp-customer-detail.js"></script>
+</body>
+</html>
